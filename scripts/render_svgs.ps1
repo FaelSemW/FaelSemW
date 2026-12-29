@@ -1,7 +1,9 @@
 ﻿param(
     [Parameter(Mandatory = $true)]
     [string]$InputJson,
-    [string]$OutDir = "dist"
+    [string]$SpritesJson = "assets/kuromi-sprites.json",
+    [string]$OutDir = "dist",
+    [switch]$UpdateAssets
 )
 
 Set-StrictMode -Version Latest
@@ -18,6 +20,7 @@ function Esc([string]$text) {
 }
 
 $raw = Get-Content -LiteralPath $InputJson -Raw -Encoding UTF8 | ConvertFrom-Json
+$sprites = Get-Content -LiteralPath $SpritesJson -Raw -Encoding UTF8 | ConvertFrom-Json
 $user = $raw.data.user
 $calendar = $user.contributionsCollection.contributionCalendar
 $weeks = @($calendar.weeks)
@@ -79,7 +82,7 @@ for ($w = 0; $w -lt $weeks.Count; $w++) {
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 # ==============================================================================
-# 1. Generate Contribution Runner SVGs (Dark & Light)
+# 1. Generate Contribution Runner SVGs (Dark & Light) using real Kuromi sprites
 # ==============================================================================
 function Build-ContribSvg([string]$Theme) {
     $isDark = ($Theme -eq "dark")
@@ -94,7 +97,6 @@ function Build-ContribSvg([string]$Theme) {
     $trackBg     = if ($isDark) { "#1E1730" } else { "#EFE7FA" }
     $emptyStroke = if ($isDark) { "#241D36" } else { "#E2D9F0" }
 
-    # Kuromi Goth-Neon Contribution Ramp
     $lvlColors = if ($isDark) {
         @{
             "NONE"            = "#161B22"
@@ -117,12 +119,11 @@ function Build-ContribSvg([string]$Theme) {
     $gridY = 66.0
     $cell  = 13.0
     $gap   = 3.5
-    $pitch = $cell + $gap # 16.5
+    $pitch = $cell + $gap
     $weekCount = [Math]::Max(1, $weeks.Count)
     $denom = [Math]::Max(1, $weekCount - 1)
     $duration = 22.0
 
-    # Week delay CSS classes (.w0 .. .w52)
     $delayCss = New-Object System.Text.StringBuilder
     for ($w = 0; $w -lt $weekCount; $w++) {
         $pct = 2.0 + ($w / [double]$denom) * 88.0
@@ -130,11 +131,9 @@ function Build-ContribSvg([string]$Theme) {
         [void]$delayCss.AppendLine("      .w$w { animation-delay: $(Fmt $delay 2)s; }")
     }
 
-    # Build dynamic jump keyframes for Kuromi along active weeks
-    # Deduplicate/smooth keyframes so percentages are strictly increasing
     $jumpPoints = New-Object System.Collections.Generic.List[object]
-    $jumpPoints.Add([PSCustomObject]@{ Pct = 0.0;  Y = 0.0 })
-    $jumpPoints.Add([PSCustomObject]@{ Pct = 2.0;  Y = 0.0 })
+    $jumpPoints.Add([PSCustomObject]@{ Pct = 0.0; Y = 0.0 })
+    $jumpPoints.Add([PSCustomObject]@{ Pct = 2.0; Y = 0.0 })
 
     $lastPct = 2.0
     for ($w = 0; $w -lt $weekCount; $w++) {
@@ -143,7 +142,6 @@ function Build-ContribSvg([string]$Theme) {
             $tPeak = 2.0 + ($w / [double]$denom) * 88.0
             $tPre  = $tPeak - 0.9
             $tPost = $tPeak + 0.9
-            # Jump higher when commits appear higher in the column (weekday 0 is top)
             $rowsFromBottom = 6 - $ws.MinActiveRow
             $jumpH = -18.0 - ([Math]::Min(5, $rowsFromBottom) * 6.5)
 
@@ -156,7 +154,6 @@ function Build-ContribSvg([string]$Theme) {
                 $lastPct = $tPeak
             }
             if ($tPost -lt 90.2) {
-                # Only land back down if next week isn't immediately active too
                 $nextActive = ($w + 1 -lt $weekCount -and $weekStats[$w + 1].Total -gt 0)
                 if (-not $nextActive) {
                     $jumpPoints.Add([PSCustomObject]@{ Pct = $tPost; Y = 0.0 })
@@ -180,7 +177,6 @@ function Build-ContribSvg([string]$Theme) {
         [void]$jumpCss.AppendLine("        $(Fmt $pt.Pct 2)% { transform: translateY($(Fmt $pt.Y 1)px); }")
     }
 
-    # Month labels (inspect last day of week so partial Dec 28..Jan 3 week displays as Jan)
     $monthNames = @("", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     $monthSvg = New-Object System.Text.StringBuilder
     $prevMonth = -1
@@ -203,7 +199,6 @@ function Build-ContribSvg([string]$Theme) {
         }
     }
 
-    # Grid Cells + Sparkle Pop Markers
     $cellsSvg = New-Object System.Text.StringBuilder
     $burstSvg = New-Object System.Text.StringBuilder
 
@@ -234,13 +229,26 @@ function Build-ContribSvg([string]$Theme) {
         }
     }
 
+    # Build 8 sprite frame <image> elements from spritesheet
+    $spriteImgs = New-Object System.Text.StringBuilder
+    $spriteCss = New-Object System.Text.StringBuilder
+    $frameCount = $sprites.runRight.Count
+    $stepDur = 0.56
+    $stepSlice = $stepDur / [double]$frameCount
+    for ($fi = 0; $fi -lt $frameCount; $fi++) {
+        $fUri = [string]$sprites.runRight[$fi]
+        $fDelay = $fi * $stepSlice
+        [void]$spriteCss.AppendLine("      .rf$fi { animation: runSprite $stepDur`s step-end infinite $(Fmt $fDelay 3)s; }")
+        [void]$spriteImgs.AppendLine("            <image class=`"rf rf$fi`" x=`"-28`" y=`"-60`" width=`"56`" height=`"61`" href=`"$fUri`" xlink:href=`"$fUri`" />")
+    }
+
     $endX = $gridX + ($denom * $pitch) + ($cell / 2.0)
     $startX = $gridX + ($cell / 2.0)
     $trackWidth = ($denom * $pitch) + $cell
     $totalFmt = $totalContributions.ToString("N0", $inv)
 
     return @"
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 248" width="940" height="248" role="img" aria-label="Kuromi running across FaelSemW contribution graph">
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 940 248" width="940" height="248" role="img" aria-label="Kuromi running across FaelSemW contribution graph">
   <defs>
     <linearGradient id="accentGrad-$Theme" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#7C3AED" />
@@ -249,7 +257,7 @@ function Build-ContribSvg([string]$Theme) {
     </linearGradient>
     <linearGradient id="trailGrad-$Theme" x1="0%" y1="0%" x2="100%" y2="0%">
       <stop offset="0%" stop-color="#FF5CA8" stop-opacity="0" />
-      <stop offset="100%" stop-color="#FF5CA8" stop-opacity="0.75" />
+      <stop offset="100%" stop-color="#FF5CA8" stop-opacity="0.78" />
     </linearGradient>
     <clipPath id="runnerClip-$Theme">
       <rect x="4" y="4" width="932" height="240" rx="14" />
@@ -270,33 +278,10 @@ $($delayCss.ToString().TrimEnd())
       .kuromi-jump-y {
         animation: jumpY 22s ease-in-out infinite;
       }
-      .kuromi-bob {
-        animation: strideBob 0.34s ease-in-out infinite;
+      .rf {
+        opacity: 0;
       }
-      .leg-f {
-        transform-origin: 2px -12px;
-        animation: legFront 0.34s ease-in-out infinite alternate;
-      }
-      .leg-b {
-        transform-origin: -2px -12px;
-        animation: legBack 0.34s ease-in-out infinite alternate;
-      }
-      .arm-f {
-        transform-origin: 2px -22px;
-        animation: armFront 0.34s ease-in-out infinite alternate;
-      }
-      .arm-b {
-        transform-origin: -3px -22px;
-        animation: armBack 0.34s ease-in-out infinite alternate;
-      }
-      .ear-bounce {
-        transform-origin: 0px -8px;
-        animation: earBounce 0.34s ease-in-out infinite alternate;
-      }
-      .tail-sprint {
-        transform-origin: -8px -14px;
-        animation: tailSprint 0.28s ease-in-out infinite alternate;
-      }
+$($spriteCss.ToString().TrimEnd())
       .dust-puff {
         animation: dust 0.34s ease-out infinite;
       }
@@ -305,6 +290,10 @@ $($delayCss.ToString().TrimEnd())
         animation: barProgress 22s linear infinite;
       }
 
+      @keyframes runSprite {
+        0%, 12.49% { opacity: 1; }
+        12.5%, 100% { opacity: 0; }
+      }
       @keyframes cellFlash {
         0%, 100% { filter: none; }
         1.5% { fill: #FF2E93; stroke: #FFE4F2; stroke-width: 1.5; }
@@ -326,37 +315,9 @@ $($delayCss.ToString().TrimEnd())
       @keyframes jumpY {
 $($jumpCss.ToString().TrimEnd())
       }
-      @keyframes strideBob {
-        0%, 100% { transform: translateY(0px); }
-        50% { transform: translateY(-2.5px); }
-      }
-      @keyframes legFront {
-        0% { transform: rotate(-30deg); }
-        100% { transform: rotate(32deg); }
-      }
-      @keyframes legBack {
-        0% { transform: rotate(32deg); }
-        100% { transform: rotate(-30deg); }
-      }
-      @keyframes armFront {
-        0% { transform: rotate(26deg); }
-        100% { transform: rotate(-28deg); }
-      }
-      @keyframes armBack {
-        0% { transform: rotate(-26deg); }
-        100% { transform: rotate(26deg); }
-      }
-      @keyframes earBounce {
-        0% { transform: rotate(-5deg); }
-        100% { transform: rotate(4deg); }
-      }
-      @keyframes tailSprint {
-        0% { transform: rotate(-12deg); }
-        100% { transform: rotate(14deg); }
-      }
       @keyframes dust {
-        0% { opacity: 0.75; transform: translateX(0px) scale(0.8); }
-        100% { opacity: 0; transform: translateX(-14px) scale(1.4); }
+        0% { opacity: 0.78; transform: translateX(0px) scale(0.8); }
+        100% { opacity: 0; transform: translateX(-16px) scale(1.45); }
       }
       @keyframes barProgress {
         0%, 2% { transform: scaleX(0); }
@@ -371,7 +332,6 @@ $($jumpCss.ToString().TrimEnd())
 
   <!-- Header -->
   <g transform="translate(22, 26)">
-    <!-- Mini Kuromi Skull Icon -->
     <g transform="translate(8, 2)">
       <ellipse cx="0" cy="-2" rx="8.5" ry="7" fill="#FF5CA8" />
       <rect x="-4.5" y="3" width="9" height="4" rx="1" fill="#FF5CA8" />
@@ -418,93 +378,17 @@ $($cellsSvg.ToString().TrimEnd())
 $($burstSvg.ToString().TrimEnd())
   </g>
 
-  <!-- Animated Running Kuromi (feet aligned at y=184, sprints left -> right across all 53 weeks) -->
+  <!-- Real Sprite Kuromi Running Across Contributions -->
   <g clip-path="url(#runnerClip-$Theme)">
     <g transform="translate(0, 184)">
       <g class="kuromi-move-x">
         <g class="kuromi-jump-y">
-          <g class="kuromi-bob">
-            <g transform="scale(1.16)">
-          <!-- Speed comet trail + dust puffs -->
-          <path d="M -38 -10 L -14 -10" stroke="url(#trailGrad-$Theme)" stroke-width="3" stroke-linecap="round" />
-          <path d="M -32 -22 L -16 -22" stroke="url(#trailGrad-$Theme)" stroke-width="2" stroke-linecap="round" />
-          <circle class="dust-puff" cx="-16" cy="-4" r="3.5" fill="#C084FC" opacity="0.6" />
-          <circle class="dust-puff" cx="-22" cy="-7" r="2.2" fill="#FF5CA8" opacity="0.5" />
-
-          <!-- Devil Tail -->
-          <g class="tail-sprint">
-            <path d="M -6 -14 Q -17 -16 -20 -25" fill="none" stroke="#181326" stroke-width="2.8" stroke-linecap="round" />
-            <polygon points="-21,-29 -25,-22 -16,-23" fill="#181326" stroke="#3B2D5E" stroke-width="0.6" />
-          </g>
-
-          <!-- Back Arm -->
-          <g class="arm-b">
-            <ellipse cx="-5" cy="-16" rx="4.2" ry="3.2" fill="#FFFDF9" stroke="#181326" stroke-width="1.6" />
-          </g>
-
-          <!-- Back Leg -->
-          <g class="leg-b">
-            <ellipse cx="-3" cy="-5" rx="4.5" ry="5.5" fill="#FFFDF9" stroke="#181326" stroke-width="1.8" />
-          </g>
-
-          <!-- Body -->
-          <path d="M -7 -22 Q -9 -10 -3 -8 L 5 -8 Q 10 -10 8 -22 Z" fill="#FFFDF9" stroke="#181326" stroke-width="1.8" />
-
-          <!-- Front Leg -->
-          <g class="leg-f">
-            <ellipse cx="3" cy="-5" rx="4.8" ry="5.5" fill="#FFFDF9" stroke="#181326" stroke-width="1.8" />
-          </g>
-
-          <!-- Front Arm -->
-          <g class="arm-f">
-            <ellipse cx="6" cy="-16" rx="4.2" ry="3.2" fill="#FFFDF9" stroke="#181326" stroke-width="1.6" />
-          </g>
-
-          <!-- Leaning Sprint Head & Hood -->
-          <g transform="translate(1, -31) rotate(6)">
-            <!-- Jester Collar -->
-            <path d="M -11 7 L -6 12 L 0 8 L 6 12 L 11 7 Z" fill="#181326" stroke="#3B2D5E" stroke-width="1" />
-            <circle cx="-6" cy="12" r="2" fill="#FF5CA8" />
-            <circle cx="0" cy="10" r="2" fill="#FF5CA8" />
-            <circle cx="6" cy="12" r="2" fill="#FF5CA8" />
-
-            <!-- Jester Ears (tilted slightly back in sprint wind!) -->
-            <g class="ear-bounce">
-              <path d="M -4 -8 Q -18 -24 -16 -29 Q -5 -23 2 -10 Z" fill="#181326" stroke="#3B2D5E" stroke-width="1.1" />
-              <circle cx="-16.5" cy="-29.5" r="3.4" fill="#FF5CA8" stroke="#181326" stroke-width="1" />
-              <path d="M 4 -8 Q 10 -25 7 -29 Q -1 -22 -1 -9 Z" fill="#181326" stroke="#3B2D5E" stroke-width="1.1" />
-              <circle cx="7.5" cy="-29.5" r="3.4" fill="#FF5CA8" stroke="#181326" stroke-width="1" />
-            </g>
-
-            <!-- Hood -->
-            <ellipse cx="0" cy="-2" rx="16.5" ry="14" fill="#181326" stroke="#3B2D5E" stroke-width="1.2" />
-
-            <!-- White Face (shifted right for 3/4 running profile) -->
-            <path d="M -9 1 C -9 -6, -1 -7, 4 -4 C 10 -7, 15 -4, 15 2 C 15 9, 9 11, 2 11 C -5 11, -9 8, -9 1 Z" fill="#FFFDF9" stroke="#181326" stroke-width="1.4" />
-
-            <!-- Pink Skull Emblem on Hood -->
-            <g transform="translate(3, -10.5)">
-              <ellipse cx="0" cy="-1" rx="4.2" ry="3.3" fill="#FF5CA8" />
-              <rect x="-2" y="1.5" width="4" height="2" rx="0.6" fill="#FF5CA8" />
-              <circle cx="-1.5" cy="-0.8" r="0.9" fill="#181326" />
-              <circle cx="1.5" cy="-0.8" r="0.9" fill="#181326" />
-            </g>
-
-            <!-- Eyes (facing right) -->
-            <ellipse cx="1.5" cy="2.2" rx="2" ry="2.7" fill="#14111F" />
-            <circle cx="2" cy="1.2" r="0.8" fill="#FFFFFF" />
-            <path d="M -1.5 -0.2 L 3.5 -0.6" stroke="#14111F" stroke-width="1.2" stroke-linecap="round" />
-
-            <ellipse cx="10.5" cy="2.2" rx="1.9" ry="2.7" fill="#14111F" />
-            <circle cx="11" cy="1.2" r="0.8" fill="#FFFFFF" />
-            <path d="M 8.5 -0.6 L 13 0.2" stroke="#14111F" stroke-width="1.2" stroke-linecap="round" />
-
-            <!-- Blush & Cheeky Smile -->
-            <ellipse cx="-2" cy="5.2" rx="2" ry="1.1" fill="#FF7EC3" opacity="0.65" />
-            <ellipse cx="12.5" cy="5.2" rx="1.8" ry="1.1" fill="#FF7EC3" opacity="0.65" />
-            <path d="M 4 6.2 Q 6.2 8 8.2 6" fill="none" stroke="#14111F" stroke-width="1.2" stroke-linecap="round" />
-          </g>
-            </g>
+          <path d="M -46 -12 L -20 -12" stroke="url(#trailGrad-$Theme)" stroke-width="3" stroke-linecap="round" />
+          <path d="M -38 -28 L -22 -28" stroke="url(#trailGrad-$Theme)" stroke-width="2" stroke-linecap="round" />
+          <circle class="dust-puff" cx="-22" cy="-5" r="3.8" fill="#C084FC" opacity="0.65" />
+          <circle class="dust-puff" cx="-28" cy="-8" r="2.4" fill="#FF5CA8" opacity="0.55" />
+          <g>
+$($spriteImgs.ToString().TrimEnd())
           </g>
         </g>
       </g>
@@ -539,7 +423,6 @@ function Build-StatsSvg([string]$Theme) {
     $valCol     = if ($isDark) { "#FBCFE8" } else { "#7C3AED" }
     $barBg      = if ($isDark) { "#1F1733" } else { "#E9D5FF" }
 
-    # Distinct Kuromi-harmonized palette for languages
     $kuromiLangColors = @{
         "HLSL"       = "#FF5CA8"
         "Rust"       = "#A855F7"
@@ -551,14 +434,12 @@ function Build-StatsSvg([string]$Theme) {
         "CSS"        = "#C084FC"
     }
 
-    # Build stacked bar + top 6 legend items
     $topLangs = @($langList | Select-Object -First 6)
     $barWidth = 376.0
     $curX = 0.0
     $barRects = New-Object System.Text.StringBuilder
     $legendSvg = New-Object System.Text.StringBuilder
 
-    # Allocate minimum visible sliver (4px) for tiny languages in the stacked bar, scaled nicely
     $widths = @()
     $sumW = 0.0
     foreach ($l in $topLangs) {
@@ -614,7 +495,6 @@ function Build-StatsSvg([string]$Theme) {
 
   <rect x="2" y="2" width="896" height="208" rx="16" fill="$bgCard" stroke="$borderCol" stroke-width="1.6" />
 
-  <!-- Left Panel: GitHub Telemetry -->
   <rect x="18" y="18" width="420" height="176" rx="12" fill="$panelBg" stroke="$borderCol" stroke-width="1" />
   <g transform="translate(38, 44)">
     <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="14.5" font-weight="800" fill="$titleCol">
@@ -641,7 +521,6 @@ function Build-StatsSvg([string]$Theme) {
     </g>
   </g>
 
-  <!-- Right Panel: Public Code DNA -->
   <rect x="454" y="18" width="428" height="176" rx="12" fill="$panelBg" stroke="$borderCol" stroke-width="1" />
   <g transform="translate(476, 44)">
     <text x="0" y="0" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif" font-size="14.5" font-weight="800" fill="$titleCol">
@@ -652,7 +531,6 @@ function Build-StatsSvg([string]$Theme) {
     </text>
     <rect x="0" y="10" width="126" height="2.5" rx="1.25" fill="url(#headLine-$Theme)" />
 
-    <!-- Stacked Language Bar -->
     <g transform="translate(0, 34)">
       <rect x="0" y="0" width="376" height="12" rx="6" fill="$barBg" />
       <g clip-path="url(#barClip-$Theme)">
@@ -660,7 +538,6 @@ $($barRects.ToString().TrimEnd())
       </g>
     </g>
 
-    <!-- Language Legend (2x3 grid) -->
     <g transform="translate(0, -34)">
 $($legendSvg.ToString().TrimEnd())
     </g>
@@ -674,5 +551,245 @@ $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 [System.IO.File]::WriteAllText((Join-Path $OutDir "kuromi-contrib-light.svg"), (Build-ContribSvg "light"), $utf8NoBom)
 [System.IO.File]::WriteAllText((Join-Path $OutDir "kuromi-stats-dark.svg"),    (Build-StatsSvg "dark"),    $utf8NoBom)
 [System.IO.File]::WriteAllText((Join-Path $OutDir "kuromi-stats-light.svg"),   (Build-StatsSvg "light"),   $utf8NoBom)
+
+# ==============================================================================
+# 3. Optionally refresh static Banner & Coffee SVGs using real Kuromi sprites
+# ==============================================================================
+if ($UpdateAssets) {
+    $bIdle  = [string]$sprites.banner.idle
+    $bBlink = [string]$sprites.banner.blink
+    $bWave1 = [string]$sprites.banner.wave1
+    $bWave2 = [string]$sprites.banner.wave2
+    $cWink  = [string]$sprites.coffeeWink
+
+    $bannerSvg = @"
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 900 240" width="900" height="240" role="img" aria-label="Rafael Sem W - FaelSemW Kuromi Banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090710" />
+      <stop offset="55%" stop-color="#140D24" />
+      <stop offset="100%" stop-color="#1E1132" />
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C3AED" />
+      <stop offset="50%" stop-color="#FF5CA8" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <radialGradient id="auraGrad" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#A855F7" stop-opacity="0.46" />
+      <stop offset="60%" stop-color="#FF5CA8" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#090710" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="lineShimmer" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7C3AED" stop-opacity="0.2" />
+      <stop offset="45%" stop-color="#FF5CA8" stop-opacity="1" />
+      <stop offset="70%" stop-color="#C084FC" stop-opacity="1" />
+      <stop offset="100%" stop-color="#7C3AED" stop-opacity="0.2" />
+    </linearGradient>
+    <pattern id="gridPattern" width="28" height="28" patternUnits="userSpaceOnUse">
+      <path d="M 28 0 L 0 0 0 28" fill="none" stroke="#A855F7" stroke-width="0.6" stroke-opacity="0.11" />
+    </pattern>
+    <filter id="pinkGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="3.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+    <style>
+      .kuromi-float { animation: floatY 3.4s ease-in-out infinite; }
+      .pose-idle  { animation: pIdle  4.8s step-end infinite; }
+      .pose-wave1 { animation: pWave1 4.8s step-end infinite; }
+      .pose-wave2 { animation: pWave2 4.8s step-end infinite; }
+      .pose-blink { animation: pBlink 4.8s step-end infinite; }
+      .star-1 { animation: twinkle 2.4s ease-in-out infinite; transform-origin: 54px 58px; }
+      .star-2 { animation: twinkle 3.1s ease-in-out infinite 0.7s; transform-origin: 212px 62px; }
+      .star-3 { animation: twinkle 2.8s ease-in-out infinite 1.3s; transform-origin: 836px 52px; }
+      .star-4 { animation: twinkle 3.5s ease-in-out infinite 0.4s; transform-origin: 864px 146px; }
+      .pulse-dot { animation: pulseDot 1.8s ease-in-out infinite; }
+
+      @keyframes floatY {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes pIdle {
+        0%, 24.99% { opacity: 1; }
+        25%, 54.99% { opacity: 0; }
+        55%, 74.99% { opacity: 1; }
+        75%, 82.99% { opacity: 0; }
+        83%, 100% { opacity: 1; }
+      }
+      @keyframes pWave1 {
+        0%, 24.99% { opacity: 0; }
+        25%, 34.99% { opacity: 1; }
+        35%, 44.99% { opacity: 0; }
+        45%, 54.99% { opacity: 1; }
+        55%, 100% { opacity: 0; }
+      }
+      @keyframes pWave2 {
+        0%, 34.99% { opacity: 0; }
+        35%, 44.99% { opacity: 1; }
+        45%, 100% { opacity: 0; }
+      }
+      @keyframes pBlink {
+        0%, 74.99% { opacity: 0; }
+        75%, 82.99% { opacity: 1; }
+        83%, 100% { opacity: 0; }
+      }
+      @keyframes twinkle {
+        0%, 100% { opacity: 0.35; transform: scale(0.8); }
+        50% { opacity: 1; transform: scale(1.18); }
+      }
+      @keyframes pulseDot {
+        0%, 100% { opacity: 0.55; }
+        50% { opacity: 1; }
+      }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="896" height="236" rx="18" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="2" />
+  <rect x="4" y="4" width="892" height="232" rx="16" fill="url(#gridPattern)" />
+
+  <circle cx="132" cy="126" r="96" fill="url(#auraGrad)" />
+
+  <path class="star-1" d="M 54 46 L 57 55 L 66 58 L 57 61 L 54 70 L 51 61 L 42 58 L 51 55 Z" fill="#FF5CA8" />
+  <path class="star-2" d="M 212 52 L 214.5 59.5 L 222 62 L 214.5 64.5 L 212 72 L 209.5 64.5 L 202 62 L 209.5 59.5 Z" fill="#C084FC" />
+  <path class="star-3" d="M 836 42 L 838.5 49.5 L 846 52 L 838.5 54.5 L 836 62 L 833.5 54.5 L 826 52 L 833.5 49.5 Z" fill="#FF5CA8" />
+  <path class="star-4" d="M 864 138 L 866 144 L 872 146 L 866 148 L 864 154 L 862 148 L 856 146 L 862 144 Z" fill="#C084FC" />
+  <circle cx="228" cy="176" r="2.5" fill="#FF5CA8" opacity="0.65" />
+  <circle cx="44" cy="168" r="2" fill="#A855F7" opacity="0.7" />
+  <circle cx="810" cy="72" r="2" fill="#E879F9" opacity="0.6" />
+
+  <!-- Real Kuromi Animated Sprite (waving & blinking!) -->
+  <g class="kuromi-float">
+    <ellipse cx="132" cy="198" rx="36" ry="6" fill="#000000" opacity="0.45" />
+    <image class="pose-idle"  x="56" y="34" width="152" height="164" href="$bIdle"  xlink:href="$bIdle"  />
+    <image class="pose-wave1" x="56" y="34" width="152" height="164" href="$bWave1" xlink:href="$bWave1" />
+    <image class="pose-wave2" x="56" y="34" width="152" height="164" href="$bWave2" xlink:href="$bWave2" />
+    <image class="pose-blink" x="56" y="34" width="152" height="164" href="$bBlink" xlink:href="$bBlink" />
+  </g>
+
+  <g transform="translate(262, 46)">
+    <rect x="0" y="0" width="356" height="24" rx="12" fill="#1F1633" stroke="#7C3AED" stroke-width="1" stroke-opacity="0.7" />
+    <circle class="pulse-dot" cx="14" cy="12" r="4" fill="#FF5CA8" filter="url(#pinkGlow)" />
+    <text x="26" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11.5" font-weight="600" fill="#E9D5FF" letter-spacing="0.8">
+      FAELSEMW // GRAPHICS &#183; SHADERS &#183; NATIVE APPS
+    </text>
+
+    <text x="0" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="40" font-weight="800" fill="#F8FAFC" letter-spacing="-0.6">
+      Rafael Sem W
+    </text>
+    <rect x="274" y="42" width="112" height="28" rx="8" fill="#2A1B42" stroke="#FF5CA8" stroke-width="1.2" />
+    <text x="330" y="60.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="13.5" font-weight="700" fill="#FF85C8">
+      @FaelSemW
+    </text>
+
+    <text x="0" y="98" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="500" fill="#CBD5E1">
+      Direct3D 12 compatibility layers, HLSL shader pipelines &amp; native Rust/Tauri apps.
+    </text>
+
+    <rect x="0" y="116" width="586" height="2.5" rx="1.25" fill="url(#lineShimmer)" />
+
+    <g transform="translate(0, 134)" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="12" font-weight="700">
+      <rect x="0" y="0" width="116" height="28" rx="8" fill="#181228" stroke="#A855F7" stroke-width="1.2" />
+      <text x="58" y="18" text-anchor="middle" fill="#E9D5FF">HLSL / DX12</text>
+
+      <rect x="126" y="0" width="76" height="28" rx="8" fill="#181228" stroke="#FF5CA8" stroke-width="1.2" />
+      <text x="164" y="18" text-anchor="middle" fill="#FF9AD0">Rust</text>
+
+      <rect x="212" y="0" width="102" height="28" rx="8" fill="#181228" stroke="#A855F7" stroke-width="1.2" />
+      <text x="263" y="18" text-anchor="middle" fill="#E9D5FF">Tauri v2</text>
+
+      <rect x="324" y="0" width="96" height="28" rx="8" fill="#181228" stroke="#7C3AED" stroke-width="1.2" />
+      <text x="372" y="18" text-anchor="middle" fill="#DDD6FE">C / C++</text>
+
+      <rect x="430" y="0" width="156" height="28" rx="8" fill="#211430" stroke="#FF5CA8" stroke-width="1" stroke-dasharray="3 2" />
+      <text x="508" y="18" text-anchor="middle" fill="#FBCFE8">JavaScript &#183; PS1</text>
+    </g>
+  </g>
+</svg>
+"@
+
+    $coffeeSvg = @"
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 880 132" width="880" height="132" role="img" aria-label="Buy Me a Coffee - Rafael Sem W">
+  <defs>
+    <linearGradient id="coffeeBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#110C1D" />
+      <stop offset="60%" stop-color="#1B122E" />
+      <stop offset="100%" stop-color="#281438" />
+    </linearGradient>
+    <linearGradient id="coffeeBorder" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5CA8" />
+      <stop offset="50%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <linearGradient id="btnGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5CA8" />
+      <stop offset="100%" stop-color="#9333EA" />
+    </linearGradient>
+    <style>
+      .steam1 { animation: steamRise 2.4s ease-in-out infinite; }
+      .steam2 { animation: steamRise 2.4s ease-in-out infinite 0.8s; }
+      .heart-bob { animation: heartBob 2.2s ease-in-out infinite; }
+      .mug-bob { animation: mugBob 2.8s ease-in-out infinite; }
+      @keyframes steamRise {
+        0% { opacity: 0; transform: translateY(4px); }
+        40% { opacity: 0.85; }
+        100% { opacity: 0; transform: translateY(-10px); }
+      }
+      @keyframes heartBob {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-4px) scale(1.1); }
+      }
+      @keyframes mugBob {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-2.5px); }
+      }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="876" height="128" rx="16" fill="url(#coffeeBg)" stroke="url(#coffeeBorder)" stroke-width="2" />
+
+  <g transform="translate(22, 8)">
+    <circle cx="52" cy="58" r="46" fill="#A855F7" opacity="0.16" />
+    <image x="2" y="2" width="104" height="113" href="$cWink" xlink:href="$cWink" />
+    <g transform="translate(88, 66)">
+      <g class="mug-bob">
+        <path class="steam1" d="M 12 -6 Q 9 -12 13 -17" fill="none" stroke="#FDE68A" stroke-width="2" stroke-linecap="round" />
+        <path class="steam2" d="M 22 -7 Q 25 -13 21 -18" fill="none" stroke="#FF85C8" stroke-width="2" stroke-linecap="round" />
+        <rect x="2" y="0" width="28" height="24" rx="5.5" fill="#FFDD00" stroke="#14111F" stroke-width="2" />
+        <path d="M 30 5 Q 37 5 37 12 Q 37 18 30 18" fill="none" stroke="#FFDD00" stroke-width="3" stroke-linecap="round" />
+        <path d="M 6 4 L 26 4" stroke="#78350F" stroke-width="2.6" stroke-linecap="round" />
+        <path d="M 16 17 C 13 14.5, 10.5 12.5, 10.5 10.3 C 10.5 8.8, 11.7 7.8, 13.1 7.8 C 14.2 7.8, 15.2 8.5, 16 9.6 C 16.8 8.5, 17.8 7.8, 18.9 7.8 C 20.3 7.8, 21.5 8.8, 21.5 10.3 C 21.5 12.5, 19 14.5, 16 17 Z" fill="#FF5CA8" />
+      </g>
+    </g>
+    <path class="heart-bob" d="M 108 26 C 105 23, 102 21, 102 18.5 C 102 16.8, 103.3 15.5, 105 15.5 C 106.2 15.5, 107.3 16.3, 108 17.4 C 108.7 16.3, 109.8 15.5, 111 15.5 C 112.7 15.5, 114 16.8, 114 18.5 C 114 21, 111 23, 108 26 Z" fill="#FF5CA8" />
+  </g>
+
+  <g transform="translate(166, 36)">
+    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#FBBF24" letter-spacing="1.1">
+      SUPPORT OPEN-SOURCE WORK
+    </text>
+    <text x="0" y="44" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="800" fill="#F8FAFC">
+      Fuel Late-Night Shaders &amp; Native Releases
+    </text>
+    <text x="0" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#CBD5E1">
+      Enjoying Rafx-Nvidia, Rafx-AMD, or cartinha-ios? Buy me a coffee!
+    </text>
+  </g>
+
+  <g transform="translate(634, 44)">
+    <rect x="0" y="0" width="220" height="44" rx="12" fill="url(#btnGrad)" />
+    <text x="110" y="27" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#FFFFFF">
+      Buy Me a Coffee  &#8594;
+    </text>
+  </g>
+</svg>
+"@
+
+    $assetsDir = Join-Path (Split-Path $SpritesJson -Parent) "."
+    [System.IO.File]::WriteAllText((Join-Path $assetsDir "kuromi-banner.svg"), $bannerSvg, $utf8NoBom)
+    [System.IO.File]::WriteAllText((Join-Path $assetsDir "kuromi-coffee.svg"), $coffeeSvg, $utf8NoBom)
+}
 
 Write-Host "Generated Kuromi SVGs in $OutDir (contributions=$totalContributions, repos=$repoCount, stars=$totalStars)"

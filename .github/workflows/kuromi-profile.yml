@@ -65,7 +65,7 @@ jobs:
       - name: Render Kuromi Contribution & Stats SVGs
         shell: pwsh
         run: |
-          ./scripts/render_svgs.ps1 -InputJson /tmp/github-data.json -OutDir dist
+          ./scripts/render_svgs.ps1 -InputJson /tmp/github-data.json -SpritesJson assets/kuromi-sprites.json -OutDir dist
 
       - name: Commit updated SVGs if changed
         run: |
