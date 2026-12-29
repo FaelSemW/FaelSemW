@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 132" width="880" height="132" role="img" aria-label="Buy Me a Coffee - Rafael Sem W">
+  <defs>
+    <linearGradient id="coffeeBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#110C1D" />
+      <stop offset="60%" stop-color="#1B122E" />
+      <stop offset="100%" stop-color="#281438" />
+    </linearGradient>
+    <linearGradient id="coffeeBorder" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5CA8" />
+      <stop offset="50%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#A855F7" />
+    </linearGradient>
+    <linearGradient id="btnGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#FF5CA8" />
+      <stop offset="100%" stop-color="#9333EA" />
+    </linearGradient>
+    <style>
+      .steam1 { animation: steamRise 2.4s ease-in-out infinite; }
+      .steam2 { animation: steamRise 2.4s ease-in-out infinite 0.8s; }
+      .heart-bob { animation: heartBob 2.2s ease-in-out infinite; }
+      .mug-bob { animation: mugBob 2.8s ease-in-out infinite; }
+      @keyframes steamRise {
+        0% { opacity: 0; transform: translateY(4px); }
+        40% { opacity: 0.85; }
+        100% { opacity: 0; transform: translateY(-10px); }
+      }
+      @keyframes heartBob {
+        0%, 100% { transform: translateY(0px) scale(1); }
+        50% { transform: translateY(-4px) scale(1.1); }
+      }
+      @keyframes mugBob {
+        0%, 100% { transform: translateY(0px); }
+        50% { transform: translateY(-2.5px); }
+      }
+    </style>
+  </defs>
+
+  <rect x="2" y="2" width="876" height="128" rx="16" fill="url(#coffeeBg)" stroke="url(#coffeeBorder)" stroke-width="2" />
+
+  <!-- Cute Mini Kuromi + Steaming Coffee Mug -->
+  <g transform="translate(26, 16)">
+    <circle cx="48" cy="50" r="44" fill="#A855F7" opacity="0.14" />
+    <!-- Mini Kuromi peeking behind mug -->
+    <g transform="translate(8, 2)">
+      <path d="M 24 44 Q 10 14 14 8 Q 28 18 36 36 Z" fill="#181326" stroke="#3B2D5E" stroke-width="1.5" />
+      <path d="M 56 44 Q 70 14 66 8 Q 52 18 44 36 Z" fill="#181326" stroke="#3B2D5E" stroke-width="1.5" />
+      <circle cx="13" cy="8" r="4.5" fill="#FF5CA8" />
+      <circle cx="67" cy="8" r="4.5" fill="#FF5CA8" />
+      <ellipse cx="40" cy="48" rx="22" ry="18" fill="#181326" stroke="#3B2D5E" stroke-width="1.5" />
+      <!-- Pink skull -->
+      <ellipse cx="40" cy="37" rx="6" ry="5" fill="#FF5CA8" />
+      <circle cx="38" cy="37" r="1.2" fill="#181326" />
+      <circle cx="42" cy="37" r="1.2" fill="#181326" />
+      <!-- Face -->
+      <path d="M 23 50 C 23 41, 33 40, 40 44 C 47 40, 57 41, 57 50 C 57 60, 49 64, 40 64 C 31 64, 23 60, 23 50 Z" fill="#FFFDF9" />
+      <ellipse cx="32" cy="52" rx="2.5" ry="3.2" fill="#14111F" />
+      <ellipse cx="48" cy="52" rx="2.5" ry="3.2" fill="#14111F" />
+      <circle cx="31.2" cy="50.8" r="1" fill="#FFF" />
+      <circle cx="47.2" cy="50.8" r="1" fill="#FFF" />
+      <ellipse cx="27" cy="56" rx="2.5" ry="1.4" fill="#FF7EC3" opacity="0.7" />
+      <ellipse cx="53" cy="56" rx="2.5" ry="1.4" fill="#FF7EC3" opacity="0.7" />
+      <path d="M 36 57 Q 38 60 40 57 Q 42 60 44 57" fill="none" stroke="#14111F" stroke-width="1.5" stroke-linecap="round" />
+    </g>
+
+    <!-- Steaming Coffee Mug -->
+    <g transform="translate(26, 56)">
+      <g class="mug-bob">
+        <path class="steam1" d="M 14 -6 Q 11 -12 15 -17" fill="none" stroke="#FDE68A" stroke-width="2" stroke-linecap="round" />
+        <path class="steam2" d="M 26 -7 Q 29 -13 25 -18" fill="none" stroke="#FF85C8" stroke-width="2" stroke-linecap="round" />
+        <rect x="4" y="0" width="32" height="26" rx="6" fill="#FFDD00" stroke="#14111F" stroke-width="2" />
+        <path d="M 36 6 Q 44 6 44 13 Q 44 20 36 20" fill="none" stroke="#FFDD00" stroke-width="3.5" stroke-linecap="round" />
+        <path d="M 8 4 L 32 4" stroke="#78350F" stroke-width="3" stroke-linecap="round" />
+        <!-- Tiny heart on mug -->
+        <path d="M 20 19 C 16 16, 13 13.5, 13 11 C 13 9.2, 14.5 8, 16.2 8 C 17.5 8, 19 8.9, 20 10.2 C 21 8.9, 22.5 8, 23.8 8 C 25.5 8, 27 9.2, 27 11 C 27 13.5, 24 16, 20 19 Z" fill="#FF5CA8" />
+        <!-- Cute paws holding mug -->
+        <ellipse cx="4" cy="14" rx="4.5" ry="3.5" fill="#FFFDF9" stroke="#14111F" stroke-width="1.6" />
+        <ellipse cx="36" cy="14" rx="4.5" ry="3.5" fill="#FFFDF9" stroke="#14111F" stroke-width="1.6" />
+      </g>
+    </g>
+
+    <path class="heart-bob" d="M 86 22 C 83 19, 80 17, 80 14.5 C 80 12.8, 81.3 11.5, 83 11.5 C 84.2 11.5, 85.3 12.3, 86 13.4 C 86.7 12.3, 87.8 11.5, 89 11.5 C 90.7 11.5, 92 12.8, 92 14.5 C 92 17, 89 19, 86 22 Z" fill="#FF5CA8" />
+  </g>
+
+  <!-- Copy -->
+  <g transform="translate(148, 36)">
+    <text x="0" y="16" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#FBBF24" letter-spacing="1.1">
+      SUPPORT OPEN-SOURCE WORK
+    </text>
+    <text x="0" y="44" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="22" font-weight="800" fill="#F8FAFC">
+      Fuel Late-Night Shaders &amp; Native Releases
+    </text>
+    <text x="0" y="68" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="13" fill="#CBD5E1">
+      Enjoying Rafx-Nvidia, Rafx-AMD, or cartinha-ios? Buy me a coffee!
+    </text>
+  </g>
+
+  <!-- CTA Pill -->
+  <g transform="translate(634, 44)">
+    <rect x="0" y="0" width="220" height="44" rx="12" fill="url(#btnGrad)" />
+    <text x="110" y="27" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#FFFFFF">
+      Buy Me a Coffee  &#8594;
+    </text>
+  </g>
+</svg>
