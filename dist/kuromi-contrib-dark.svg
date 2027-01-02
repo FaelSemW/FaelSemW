@@ -169,7 +169,7 @@
     </text>
     <rect x="236" y="-10" width="222" height="22" rx="11" fill="#1B132B" stroke="#7C3AED" stroke-width="1" />
     <text x="347" y="5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="700" fill="#E9D5FF">
-      36 contributions &#183; 53 weeks
+      39 contributions &#183; 53 weeks
     </text>
   </g>
 
@@ -574,7 +574,8 @@
     <rect class="active-cell w52" x="908.0" y="99.0" width="13.0" height="13.0" rx="3" fill="#C084FC" />
     <rect x="908.0" y="115.5" width="13.0" height="13.0" rx="3" fill="#161B22" stroke="#241D36" stroke-width="0.7" />
     <rect x="908.0" y="132.0" width="13.0" height="13.0" rx="3" fill="#161B22" stroke="#241D36" stroke-width="0.7" />
-    <rect x="908.0" y="148.5" width="13.0" height="13.0" rx="3" fill="#161B22" stroke="#241D36" stroke-width="0.7" />
+    <rect class="active-cell w52" x="908.0" y="148.5" width="13.0" height="13.0" rx="3" fill="#7C3AED" />
+    <rect class="active-cell w52" x="908.0" y="165.0" width="13.0" height="13.0" rx="3" fill="#4C1D95" />
   </g>
 
   <!-- Sparkle Bursts on Hit -->
@@ -617,6 +618,6 @@
     Kuromi dashes across the contribution calendar &#8212; leaping &amp; lighting up active commit weeks
   </text>
   <text x="921" y="228" text-anchor="end" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="600" fill="#E9D5FF">
-    Active days: 12  &#183;  Best day: 8
+    Active days: 14  &#183;  Best day: 8
   </text>
 </svg>
